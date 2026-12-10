@@ -56,6 +56,7 @@ spring:
       ddl-auto: update
   activiti:
     database-schema-update: true
+    check-process-definitions: false
   redis:
     host: valkey-149f4629-ob-3c2b.j.aivencloud.com
     port: 15067
