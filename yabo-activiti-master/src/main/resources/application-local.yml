@@ -11,6 +11,34 @@ hybridCloud:
   name: ${HYBRID_CLOUD_NAME:}
   password: ${HYBRID_CLOUD_PASSWORD:}
 
+# Keep third-party integrations inactive/unconfigured in local development.
+certificate:
+  account: ${CERTIFICATE_ACCOUNT:}
+  pid: ${CERTIFICATE_PID:}
+  period: ${CERTIFICATE_PERIOD:}
+  group: ${CERTIFICATE_GROUP:}
+
+async:
+  executor:
+    thread:
+      core_pool_size: 8
+      queue_capacity: 1024
+      keep_alive_seconds: 300
+
+ws:
+  scheme: ws
+
+jwt:
+  secret: ${JWT_SECRET:local-development-only}
+
+system:
+  api_key: ${SYSTEM_API_KEY:}
+
+pool-robot:
+  robot-id: ${POOL_ROBOT_ID:}
+  robot-token: ${POOL_ROBOT_TOKEN:}
+  mango-id: ${POOL_MANGO_ID:}
+
 spring:
   datasource:
     type: com.zaxxer.hikari.HikariDataSource
@@ -24,6 +52,10 @@ spring:
       connection-timeout: 30000
   jpa:
     show-sql: false
+    hibernate:
+      ddl-auto: update
+  activiti:
+    database-schema-update: true
   redis:
     host: valkey-149f4629-ob-3c2b.j.aivencloud.com
     port: 15067
