@@ -1,14 +1,12 @@
 package com.yabo.util;
 
-import sun.misc.BASE64Decoder;
-import sun.misc.BASE64Encoder;
-
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Base64;
 
 /**
  * AES算法进行加密
@@ -38,7 +36,7 @@ public class AesUtils {
 
 			byte[] encrypted = cipher.doFinal(content.getBytes("utf-8"));
 
-			return new BASE64Encoder().encode(encrypted);
+			return Base64.getEncoder().encodeToString(encrypted);
 		} catch (Exception ex) {
 
 		}
@@ -59,7 +57,7 @@ public class AesUtils {
 
 			//使用密钥初始化，设置为解密模式
 			cipher.init(Cipher.DECRYPT_MODE, getSecretKey2(key));
-			byte[] base64Data = new BASE64Decoder().decodeBuffer(content);//先用base64解密
+			byte[] base64Data = Base64.getMimeDecoder().decode(content);//先用base64解密
 			byte[] original = cipher.doFinal(base64Data);
 			String originalString = new String(original,"utf-8");
 			return originalString;

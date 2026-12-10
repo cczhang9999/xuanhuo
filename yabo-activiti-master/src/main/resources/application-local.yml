@@ -1,10 +1,20 @@
 server:
   port: 8080
 
+netfile:
+  path: /private/tmp/xuanhuo-uploads
+
+logging:
+  path: /private/tmp/xuanhuo-uploads/logs
+
+hybridCloud:
+  name: ${HYBRID_CLOUD_NAME:}
+  password: ${HYBRID_CLOUD_PASSWORD:}
+
 spring:
   datasource:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:mysql://gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/activiti_dev?sslMode=VERIFY_IDENTITY&characterEncoding=UTF-8&serverTimezone=GMT%2B8&useUnicode=true
+    url: jdbc:mysql://gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/activiti_dev?sslMode=VERIFY_CA&characterEncoding=UTF-8&serverTimezone=GMT%2B8&useUnicode=true
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
