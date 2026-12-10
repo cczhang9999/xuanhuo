@@ -33,6 +33,11 @@
 	        <appender-ref ref="STDOUT"/>
 	    </root>
 	</springProfile>
+	<springProfile name="local">
+	    <root level="INFO">
+	        <appender-ref ref="STDOUT"/>
+	    </root>
+	</springProfile>
 	<!--
     <root level="TRACE，DEBUG">
 
