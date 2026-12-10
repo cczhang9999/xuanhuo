@@ -35,9 +35,9 @@ system:
   api_key: ${SYSTEM_API_KEY:}
 
 pool-robot:
-  robot-id: ${POOL_ROBOT_ID:}
+  robot-id: ${POOL_ROBOT_ID:0}
   robot-token: ${POOL_ROBOT_TOKEN:}
-  mango-id: ${POOL_MANGO_ID:}
+  mango-id: ${POOL_MANGO_ID:0}
 
 spring:
   datasource:
