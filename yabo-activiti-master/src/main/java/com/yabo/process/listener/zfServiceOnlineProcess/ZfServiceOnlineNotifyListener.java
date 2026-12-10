@@ -1,0 +1,395 @@
+package com.yabo.process.listener.zfServiceOnlineProcess;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.yabo.configuration.ConfigurationPrestrain;
+import com.yabo.configuration.ScheduledTimer;
+import com.yabo.process.entity.FormEntity;
+import com.yabo.process.entity.GroupEntity;
+import com.yabo.process.entity.UserGroupRelationEntity;
+import com.yabo.process.service.FormService;
+import com.yabo.process.service.GroupService;
+import com.yabo.process.service.UserGroupRelationService;
+import com.yabo.system.entity.ConfigurationEntity;
+import com.yabo.system.entity.UserEntity;
+import com.yabo.system.service.ConfigurationService;
+import com.yabo.system.service.UserService;
+import com.yabo.util.ApplicationContextUtil;
+import com.yabo.util.MongoUtil;
+import com.yabo.util.NotifyNodeUtil;
+import com.yabo.util.NotifyStringUtil;
+import com.yabo.util.TelegramImResolveUtil;
+import org.activiti.engine.HistoryService;
+import org.activiti.engine.ProcessEngines;
+import org.activiti.engine.delegate.DelegateTask;
+import org.activiti.engine.delegate.Expression;
+import org.activiti.engine.delegate.TaskListener;
+import org.activiti.engine.history.HistoricTaskInstance;
+import org.activiti.engine.history.HistoricTaskInstanceQuery;
+import org.activiti.engine.impl.persistence.entity.ExecutionEntity;
+import org.activiti.engine.impl.persistence.entity.IdentityLinkEntity;
+import org.activiti.engine.impl.persistence.entity.TaskEntity;
+import org.activiti.engine.impl.persistence.entity.VariableInstance;
+import org.activiti.engine.impl.pvm.PvmActivity;
+import org.activiti.engine.impl.pvm.PvmTransition;
+import org.activiti.engine.impl.pvm.process.ProcessDefinitionImpl;
+import org.activiti.engine.task.IdentityLink;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.util.ObjectUtils;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+public class ZfServiceOnlineNotifyListener implements TaskListener {
+
+    private Logger logger = LoggerFactory.getLogger(getClass());
+
+    UserService userService = ApplicationContextUtil.getObject(UserService.class);
+    GroupService groupService = ApplicationContextUtil.getObject(GroupService.class);
+    FormService formService = ApplicationContextUtil.getObject(FormService.class);
+    UserGroupRelationService userGroupRelationService = ApplicationContextUtil.getObject(UserGroupRelationService.class);
+    HistoryService historyService = ProcessEngines.getDefaultProcessEngine().getHistoryService();
+    ConfigurationService configurationService = ApplicationContextUtil.getObject(ConfigurationService.class);
+
+    MongoUtil mongoUtil= ApplicationContextUtil.getObject(MongoUtil.class);
+
+    private Expression targetCode;
+
+    @Override
+    public void notify(DelegateTask delegateTask) {
+        try {
+            doNotify(delegateTask);
+        } catch (Exception e) {
+            logger.error("ZF服务上线通知监听器异常(不阻断审批), taskId={}, processInstanceId={}",
+                    delegateTask == null ? null : delegateTask.getId(),
+                    delegateTask == null ? null : delegateTask.getProcessInstanceId(), e);
+        }
+    }
+
+    private void doNotify(DelegateTask delegateTask) {
+
+        //获取流程设计器里的标识
+        String targetCodeValue = targetCode==null?"":(String) targetCode.getValue(delegateTask);
+        logger.info("-------" + "targetCodeValue" + ":" +targetCodeValue);
+
+        //判断芒果是否开启
+        Boolean mongoIsOpen = ConfigurationPrestrain.configurations.containsKey("task.notify.mongo.open")? StringUtils.isBlank(ConfigurationPrestrain.configurations.get("task.notify.mongo.open"))?false:Boolean.valueOf(ConfigurationPrestrain.configurations.get("task.notify.mongo.open")):false;
+
+        //url拼接流程实例id
+        String notifyUrl = ConfigurationPrestrain.configurations.get("task.notify.url")+"?processInstanceId="+delegateTask.getProcessInstanceId();
+
+        //获取需要发送的消息内容
+        TaskEntity task = (TaskEntity)delegateTask;
+        Map<String, Object> msgContent = getMessageContent(task);
+        String content = (String) msgContent.get("content");//通知消息
+        String processDefinitionKey = (String)msgContent.get("processDefinitionKey");
+        logger.info("------content" + ":" +content);
+
+        //芒果通知（通讯软件）
+        if(mongoIsOpen) {
+            String msg = content + "审批链接:"+notifyUrl;
+            String tc_str = ConfigurationPrestrain.configurations.get(targetCodeValue);//true
+            if(StringUtils.isEmpty(tc_str)) {
+                tc_str=getMangoValue(targetCodeValue);
+            }
+            logger.info("------" + "tc_str" + ":" +tc_str);
+            if(StringUtils.isEmpty(tc_str)) {
+                logger.warn("ZF服务上线通知跳过: {}配置值未设置", targetCodeValue);
+                return;
+            }
+            //保存定时功能所需的redis信息
+            ScheduledTimer.putTargetCodeValue(processDefinitionKey,tc_str);
+            logger.info("-----------save redis key-----------"+processDefinitionKey+"_mongoId");
+
+            String[] tc_Array=tc_str.split(",");//可能同时发送消息到多个群中，如果多个群，id用逗号隔开
+            //----------芒果发送群消息-----------
+            Integer robotId = TelegramImResolveUtil.parseConfigInt(
+                    configurationService.getValueByCode("idc.mango.robot.id"));
+            String token = configurationService.getValueByCode("idc.mango.robot.token");
+            if (robotId == null || StringUtils.isBlank(token)) {
+                logger.warn("ZF服务上线通知跳过: idc.mango.robot.id/token 缺失或非法");
+                return;
+            }
+
+            for(String tc:tc_Array) {
+                Integer roomNum = TelegramImResolveUtil.parseConfigInt(tc);
+                if (roomNum == null) {
+                    logger.warn("ZF服务上线通知跳过非法群id: {}", tc);
+                    continue;
+                }
+                mongoUtil.sendIdcMsgAsync(msg, roomNum, robotId, token);
+            }
+        }
+    }
+
+    public Map<String, Object> getMessageContent(TaskEntity task) {
+
+        /** 获取可审批的用户信息 **/
+        Map<String, Object> result = new HashMap<String, Object>();
+        //获取流程定义key
+        ExecutionEntity execution = task.getExecution();
+        String processDefinitionKey = execution.getProcessDefinitionKey();
+        //流程实例的参与者
+        List<IdentityLinkEntity> idls= task.getProcessInstance().getIdentityLinks();
+
+        String assignee = task.getAssignee();
+        Set<IdentityLink> identitys = task.getCandidates();
+
+        Set<String> cUsers = new HashSet<String>();   //-------------用户的名称集合
+//			Set<String> groupNames = new HashSet<String>();
+        List<UserEntity> userEntitys = new ArrayList<>(); // ----------用户的对象
+        //gids组id
+        Set<String> gids = groupService.getAll().parallelStream().map(GroupEntity::getId).collect(Collectors.toSet());
+        //用户id
+        Set<String> uids = userService.getAll().parallelStream().map(UserEntity::getId).collect(Collectors.toSet());
+        Set<String> candidateGroupIds = new HashSet<String>();  //---------------用户组id
+        Set<String> taskUserIds = new HashSet<String>();   //------------用户id集合
+        for(IdentityLink identity:identitys) {
+            //候选人
+            if(StringUtils.isEmpty(identity.getGroupId()) && StringUtils.isNotEmpty(identity.getUserId()) && !StringUtils.equals(assignee, identity.getUserId())) {
+                Optional<UserEntity> cUser = userService.findById(identity.getUserId());
+                //任务可执行人
+                taskUserIds.add(identity.getUserId());
+                if(cUser.isPresent()) {
+                    cUsers.add(cUser.get().getName());
+                    userEntitys.add(cUser.get());
+                }
+
+
+            }
+            //候选组
+            if(StringUtils.isNotEmpty(identity.getGroupId())) {
+                String groupId = identity.getGroupId();
+                Set<UserGroupRelationEntity> ugs = userGroupRelationService.findByGroupId(groupId);
+                candidateGroupIds.add(groupId);
+//					groupNames = ugs.parallelStream().filter(ug->gids.contains(ug.getGroupId())).map(ug->groupService.findById(ug.getGroupId()).getGroupName()).collect(Collectors.toSet());
+
+                Set<UserEntity> users = ugs.parallelStream().filter(ug->uids.contains(ug.getUserId())).map(ug->userService.findById(ug.getUserId()))
+                        .filter(user->user.isPresent())
+                        .map(user->user.get())
+                        .collect(Collectors.toSet());
+                users.forEach(user->{
+                    if(!StringUtils.equals(user.getId(), assignee)) {
+                        taskUserIds.add(user.getId());
+                        cUsers.add(user.getName());
+                        userEntitys.add(user);
+                    }
+                });
+            }
+        }
+        /** 获取可审批的用户信息 end   -----   taskUserIds存放用户id，cUsers存放用户名称，userEntitys存放用户对象 **/
+
+        //获取可审批的 组名集合
+        Set<String> groupNames = candidateGroupIds.parallelStream().filter(cgid->gids.contains(cgid)).map(gid->groupService.findById(gid).getGroupName()).collect(Collectors.toSet());
+        //获取流程变量
+        Map<String, VariableInstance> exeMap = execution.getVariableInstances();
+
+        VariableInstance title = exeMap.get("processTitle");//流程名称
+        //流程定义 名字
+        ProcessDefinitionImpl processDefinition = execution.getProcessDefinition();
+        String processName = processDefinition.getName();
+        //拼接流程定义名称和流程实例名称
+        if(title!=null && StringUtils.isNotBlank(title.getTextValue())) {
+            processName+="-"+title.getTextValue();
+        }
+        result.put("processDefinitionKey", processDefinitionKey);
+        String gNames = String.join(",", groupNames);
+
+        //  拼接 重要信息
+        StringBuilder strBuilder = new StringBuilder();
+        StringBuilder strBuilderCustom = new StringBuilder();//服务器下线CMDB消息再次提醒,也可以自定义消息提醒
+        //流程驳回标题
+        VariableInstance callBackInfo=exeMap.get("callBackInfo");
+        if(callBackInfo!=null) {
+            strBuilder.append(callBackInfo.getTextValue());
+            strBuilder.append("\n");
+            execution.removeVariable("callBackInfo");
+        }
+
+        //流程申请人
+        for(IdentityLinkEntity il: idls) {
+            if(il.getType().equals("starter")) {
+                String starterId = il.getUserId();
+                Optional<UserEntity> startUser = userService.findById(starterId);
+                strBuilder.append("流程申请人：");
+                strBuilder.append(startUser.map(UserEntity::getName).orElse(""));
+                strBuilder.append("\n");
+            }
+        }
+
+        strBuilder.append("流程名称：");
+        strBuilder.append(processName);
+        strBuilder.append("\n");
+        strBuilder.append("流程编号：");
+        strBuilder.append(task.getProcessInstanceId());
+        strBuilder.append("\n");
+        strBuilderCustom.append(strBuilder.toString()); //服务器下线CMDB消息再次提醒
+        strBuilder.append("当前任务节点：");
+        if(StringUtils.isNotBlank(gNames)) {
+            strBuilder.append(task.getName());
+//				strBuilder.append(delegateTask.getName()+"  ("+gNames+")");
+        }else {
+            strBuilder.append(task.getName());
+        }
+        strBuilder.append("\n");
+        strBuilder.append("当前任务审批组：");
+        strBuilder.append(gNames);
+        strBuilder.append("\n");
+        strBuilder.append("-----------------------------------------------------------------");
+        strBuilder.append("\n");
+        if(StringUtils.isNoneBlank(assignee)) {
+            strBuilder.append("当前任务受理人：");
+            Optional<UserEntity> user = userService.findById(assignee);
+            strBuilder.append("@");
+            strBuilder.append(user.map(UserEntity::getName).orElse(""));
+            strBuilder.append("\n");
+        }
+
+        if(identitys.size()>0)
+            strBuilder.append("当前任务候选人：");
+
+        if(cUsers.size()>0) {
+            String userStr = StringUtils.join(cUsers, ",@");
+            strBuilder.append("@");
+            strBuilder.append(userStr);
+            strBuilder.append("\n");
+        }
+        strBuilder.append("--------------------------表单信息--------------------------");
+        strBuilder.append("\n");
+
+        /** 获取上一个节点审批人 并 推送 **/
+        //  获取上一个节点的审批人
+        List<HistoricTaskInstance> list = historyService.createHistoricTaskInstanceQuery().processInstanceId(task.getProcessInstanceId()).orderByTaskCreateTime().desc().list();
+//        logger.info("zf service online - before node list:" + list);
+        HistoricTaskInstance historicTaskInstance = list.get(0);
+//        logger.info("zf service online - before node:" + historicTaskInstance);
+
+//        HistoricTaskInstance historicTaskInstance = historyService.createHistoricTaskInstanceQuery().processInstanceId(task.getProcessInstanceId()).taskDefinitionKey(lastTaskId).orderByTaskCreateTime().desc().singleResult();
+        if (historicTaskInstance != null){
+            String assigneeLast = historicTaskInstance.getAssignee();
+            Optional<UserEntity> startUser = userService.findById(assigneeLast);
+            logger.info("上一节点审批人：" + startUser.map(UserEntity::getName));
+            strBuilder.append("上一节点审批人：");
+            strBuilder.append(startUser.map(UserEntity::getName).orElse(""));
+            strBuilder.append("\n");
+        }else {
+            logger.info("上一节点信息获取失败");
+        }
+
+
+        //------获取前置节点信息
+        List<PvmTransition> transitions = execution.getActivity().getIncomingTransitions();
+
+        //用于在工作流中查找某个任务节点的前置节点或源节点
+        List<PvmActivity> sources = NotifyNodeUtil.findSourceNodes(transitions, exeMap, task.getProcessInstanceId());
+        //sources是流程中的节点集合
+        for(PvmActivity source: sources) {
+            //获取每个节点的表单
+            FormEntity form = formService.findByModelKeyAndNodeId(processDefinitionKey,source.getId());
+            //如果是会签节点  多实例  会签节点  串行
+            if("sequential".equals(execution.getActivity().getProperty("multiInstance"))) {
+                //---如果当前是会签节点的话，查询历史任务表里是否已经有人完成审批了
+                List<HistoricTaskInstance> historyTasks = historyService.createHistoricTaskInstanceQuery().processInstanceId(task.getProcessInstanceId()).taskDefinitionKey(task.getTaskDefinitionKey()).orderByTaskCreateTime().desc().list();
+                //---如果有人已经审批了
+                if(historyTasks.size()>0) {
+                    form = formService.findByModelKeyAndNodeId(processDefinitionKey, task.getTaskDefinitionKey());
+                }
+            }
+
+            JSONArray arr = form==null?new JSONArray():JSONArray.parseArray(form.getConfiguration());
+
+            Boolean flag = true;
+            for(Object obj: arr) {
+                JSONObject json = (JSONObject)obj;
+                if("upload".equals(((String) json.get("type")))) {//文件上传节点
+                    String idField = (String) json.get("idField");
+                    VariableInstance uploadInstance = exeMap.get(idField);
+                    String uploadPath = !ObjectUtils.isEmpty(uploadInstance) && !"null".equals(uploadInstance.getTextValue()) && StringUtils.isNotBlank(uploadInstance.getTextValue())?uploadInstance.getTextValue():"";
+                    result.put("uploadPath", uploadPath);
+                    continue;
+                }else if("environment".equals(((String) json.get("idField"))) ||"releaseType".equals(((String) json.get("idField")))||"projectCycle".equals(((String) json.get("idField")))||"category".equals(((String) json.get("idField")))) {
+                    NotifyStringUtil.appendStrongStr(strBuilder, exeMap.get((String) json.get("idField")), (String) json.get("name")+"：");
+                    flag = false;
+                }else if("array".equals(((String) json.get("type")))){
+                    String idField = (String) json.get("idField");
+                    strBuilder.append((String) json.get("name"));
+                    strBuilder.append(":");
+                    strBuilder.append("|");
+                    strBuilder.append("\n");
+
+                    @SuppressWarnings("unchecked")
+                    List<Object> fieldArray = (List<Object>) json.get("children");
+
+                    VariableInstance comboInstance = exeMap.get(idField);
+                    if(comboInstance!=null && !"null".equals(comboInstance.getTextValue()) && StringUtils.isNotBlank(comboInstance.getTextValue())) {
+                        JSONArray comboxArr = JSON.parseArray(comboInstance.getTextValue());
+                        for (Object cObj : comboxArr) {
+                            @SuppressWarnings("unchecked")
+                            List<Map<String, Object>> listMap = (List<Map<String, Object>>)cObj;
+                            listMap.stream().forEach(map->{
+                                for(Object fieldObject : fieldArray) {
+                                    @SuppressWarnings("unchecked")
+                                    Map<String, Object> objMap = (Map<String, Object>)fieldObject;
+                                    NotifyStringUtil.appendStr(strBuilder, map, (String)objMap.get("idField"), (String)objMap.get("name")+"：");
+                                }
+                            });
+                            strBuilder.append("*************\n");
+                        }
+                    }
+
+                    strBuilder.append("|");
+                    strBuilder.append("\n");
+                }else {
+                    VariableInstance instance= exeMap.get((String) json.get("idField")+"label");
+                    if(instance!=null) {
+                        NotifyStringUtil.appendStr(strBuilder, instance,
+                                (String) json.get("name") + "：");
+                    }else {
+                        NotifyStringUtil.appendStr(strBuilder, exeMap.get((String) json.get("idField")),
+                                (String) json.get("name") + "：");
+                    }
+                }
+            }
+            if(flag && exeMap.containsKey("environment")) {
+                NotifyStringUtil.appendStrongStr(strBuilder, exeMap.get("environment"), "上线环境：");
+            }
+            if(flag && exeMap.containsKey("releaseType")) {
+                NotifyStringUtil.appendStrongStr(strBuilder, exeMap.get("releaseType"), "发布类型：");
+            }
+            if(flag && exeMap.containsKey("projectCycle")) {
+                NotifyStringUtil.appendStrongStr(strBuilder, exeMap.get("projectCycle"), "项目：");
+            }
+            if(flag && exeMap.containsKey("category")) {
+                NotifyStringUtil.appendStrongStr(strBuilder, exeMap.get("category"), "平台：");
+            }
+        }
+
+        strBuilder.append("-----------------------------------------------------------------");
+        strBuilder.append("\n");
+
+        String content = strBuilder.toString();
+        logger.info(content);
+        String custom =strBuilderCustom.toString();
+        result.put("userIds", taskUserIds);
+        result.put("content", content);
+        result.put("custom", custom);
+        result.put("userEntitys", userEntitys);
+        return result;
+    }
+
+    /**
+     *  实时获取配置文件信息
+     * @param targetCodeValue
+     * @return
+     */
+    private String getMangoValue(String targetCodeValue) {
+        ConfigurationEntity configurationEntity=configurationService.findByCode(targetCodeValue);
+        if(configurationEntity!=null) {
+            return  configurationEntity.getValue();
+        }
+        return null;
+    }
+}

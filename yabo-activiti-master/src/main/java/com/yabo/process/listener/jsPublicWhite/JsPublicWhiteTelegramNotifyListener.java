@@ -1,0 +1,430 @@
+package com.yabo.process.listener.jsPublicWhite;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.activiti.engine.HistoryService;
+import org.activiti.engine.ProcessEngines;
+import org.activiti.engine.delegate.DelegateTask;
+import org.activiti.engine.delegate.TaskListener;
+import org.activiti.engine.history.HistoricTaskInstance;
+import org.activiti.engine.impl.persistence.entity.ExecutionEntity;
+import org.activiti.engine.impl.persistence.entity.IdentityLinkEntity;
+import org.activiti.engine.impl.persistence.entity.TaskEntity;
+import org.activiti.engine.impl.persistence.entity.VariableInstance;
+import org.activiti.engine.impl.pvm.PvmActivity;
+import org.activiti.engine.impl.pvm.PvmTransition;
+import org.activiti.engine.impl.pvm.process.ProcessDefinitionImpl;
+import org.activiti.engine.task.IdentityLink;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.util.ObjectUtils;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.yabo.configuration.ConfigurationPrestrain;
+import com.yabo.process.entity.FormEntity;
+import com.yabo.process.entity.GroupEntity;
+import com.yabo.process.entity.UserGroupRelationEntity;
+import com.yabo.process.forest.TelegramRobotClient;
+import com.yabo.process.service.FormService;
+import com.yabo.process.service.GroupService;
+import com.yabo.process.service.UserGroupRelationService;
+import com.yabo.system.entity.UserEntity;
+import com.yabo.system.service.UserService;
+import com.yabo.util.ApplicationContextUtil;
+import com.yabo.util.MessageTemplateNotifyUtil;
+import com.yabo.util.NotifyNodeUtil;
+import com.yabo.util.NotifyStringUtil;
+
+/**
+ * JS-公共服务域名访问加白工单 Telegram 告警监听器。
+ * <p>
+ * 在各审批节点 create 事件挂载本类；一律推送技术运维群 XH_B8（im_id=107）。
+ * 预期完成时间接单节点：技术组审批。
+ */
+public class JsPublicWhiteTelegramNotifyListener implements TaskListener {
+
+    private static final long serialVersionUID = 1L;
+
+    private static final String PROCESS_LABEL = "JS-公共服务域名访问加白工单";
+    private static final int TECH_OPS_IM_ID = 107;
+    private static final String TECH_OPS_IM_NAME = "XH_B8";
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    private final UserService userService = ApplicationContextUtil.getObject(UserService.class);
+    private final GroupService groupService = ApplicationContextUtil.getObject(GroupService.class);
+    private final FormService formService = ApplicationContextUtil.getObject(FormService.class);
+    private final UserGroupRelationService userGroupRelationService =
+            ApplicationContextUtil.getObject(UserGroupRelationService.class);
+    private final HistoryService historyService =
+            ProcessEngines.getDefaultProcessEngine().getHistoryService();
+    private final TelegramRobotClient telegramRobotClient =
+            ApplicationContextUtil.getObject(TelegramRobotClient.class);
+
+    @Override
+    public void notify(DelegateTask delegateTask) {
+        String processInstanceId = null;
+        String taskId = null;
+        try {
+            TaskEntity task = (TaskEntity) delegateTask;
+            processInstanceId = delegateTask.getProcessInstanceId();
+            taskId = delegateTask.getId();
+            ExecutionEntity execution = task.getExecution();
+            String proDefKey = execution.getProcessDefinitionKey();
+            logger.info("JS加白飞机监听器 流程类型：{}, taskId={}, processInstanceId={}, taskName={}",
+                    proDefKey, taskId, processInstanceId, task.getName());
+
+            Map<String, Object> msgContent = getMessageContent(task);
+            String content = (String) msgContent.get("content");
+            String processDefinitionKey = (String) msgContent.get("processDefinitionKey");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> templateParams = (Map<String, Object>) msgContent.get("templateParams");
+
+            content = MessageTemplateNotifyUtil.renderTicketNotify(templateParams);
+            String sourceName = MessageTemplateNotifyUtil.ticketSourceName();
+
+            Boolean telegramIsOpen = ConfigurationPrestrain.configurations
+                    .containsKey("idc.notify.task.notify.telegram.open")
+                    ? StringUtils.isBlank(ConfigurationPrestrain.configurations
+                            .get("idc.notify.task.notify.telegram.open"))
+                            ? false
+                            : Boolean.valueOf(ConfigurationPrestrain.configurations
+                                    .get("idc.notify.task.notify.telegram.open"))
+                    : false;
+            String robotUrl = ConfigurationPrestrain.configurations.get("robot.system.url");
+            String robotToken = ConfigurationPrestrain.configurations.get("cmdb.fetch.token");
+            logger.info("JS加白飞机监听器 telegramIsOpen={}, robotUrl为空={}, robotToken为空={}",
+                    telegramIsOpen, StringUtils.isBlank(robotUrl), StringUtils.isBlank(robotToken));
+
+            if (!telegramIsOpen) {
+                logger.warn("JS加白飞机监听器跳过: telegram 未开启, taskId={}, processInstanceId={}",
+                        taskId, processInstanceId);
+                return;
+            }
+
+            Map<String, Object> param = new HashMap<>();
+            param.put("im_id", TECH_OPS_IM_ID);
+            param.put("im_name", TECH_OPS_IM_NAME);
+            param.put("source_name", sourceName);
+            param.put("text", content);
+            logger.info("JS加白飞机监听器 一律推技术运维, process={}, modelKey={}, im_id={}, im_name={}, textLength={}",
+                    PROCESS_LABEL, proDefKey, TECH_OPS_IM_ID, TECH_OPS_IM_NAME,
+                    content == null ? -1 : content.length());
+            try {
+                @SuppressWarnings("rawtypes")
+                Map sendResult = telegramRobotClient.sendTelegram(robotUrl, robotToken, param);
+                logger.info("JS加白飞机群调用网关完成, response={}", sendResult);
+                if (sendResult != null) {
+                    Object code = sendResult.get("code");
+                    Object msg = sendResult.get("msg") != null
+                            ? sendResult.get("msg") : sendResult.get("message");
+                    Object success = sendResult.get("success");
+                    boolean bizOk = (code == null && success == null)
+                            || Boolean.TRUE.equals(success)
+                            || "0".equals(String.valueOf(code))
+                            || "200".equals(String.valueOf(code))
+                            || Integer.valueOf(0).equals(code)
+                            || Integer.valueOf(200).equals(code);
+                    if (bizOk) {
+                        logger.info("JS加白飞机群发送成功！！");
+                    } else {
+                        logger.error("JS加白飞机群业务发送失败！！ code={}, msg={}, response={}",
+                                code, msg, sendResult);
+                    }
+                } else {
+                    logger.warn("JS加白飞机群网关返回为空，请到机器人后台核对发送状态");
+                }
+            } catch (Exception e) {
+                logger.error("JS加白飞机群发送失败！！", e);
+            }
+            logger.info("JS加白飞机监听器 notify结束, taskId={}, processInstanceId={}",
+                    taskId, processInstanceId);
+        } catch (Exception e) {
+            logger.error("JS加白飞机监听器 notify异常(不阻断审批), taskId={}, processInstanceId={}, msg={}",
+                    taskId, processInstanceId, e.getMessage(), e);
+        }
+    }
+
+    public Map<String, Object> getMessageContent(TaskEntity task) {
+        Map<String, Object> result = new HashMap<String, Object>();
+        ExecutionEntity execution = task.getExecution();
+        String processDefinitionKey = execution.getProcessDefinitionKey();
+
+        List<IdentityLinkEntity> idls = task.getProcessInstance().getIdentityLinks();
+        String assignee = task.getAssignee();
+        Set<IdentityLink> identitys = task.getCandidates();
+
+        Set<String> cUsers = new HashSet<String>();
+        List<UserEntity> userEntitys = new ArrayList<>();
+        Set<String> gids = groupService.getAll().parallelStream()
+                .map(GroupEntity::getId).collect(Collectors.toSet());
+        Set<String> uids = userService.getAll().parallelStream()
+                .map(UserEntity::getId).collect(Collectors.toSet());
+        Set<String> candidateGroupIds = new HashSet<String>();
+        Set<String> taskUserIds = new HashSet<String>();
+
+        for (IdentityLink identity : identitys) {
+            if (StringUtils.isEmpty(identity.getGroupId())
+                    && StringUtils.isNotEmpty(identity.getUserId())
+                    && !StringUtils.equals(assignee, identity.getUserId())) {
+                Optional<UserEntity> cUser = userService.findById(identity.getUserId());
+                taskUserIds.add(identity.getUserId());
+                if (cUser.isPresent()) {
+                    cUsers.add(cUser.get().getName());
+                    userEntitys.add(cUser.get());
+                }
+            }
+            if (StringUtils.isNotEmpty(identity.getGroupId())) {
+                String groupId = identity.getGroupId();
+                Set<UserGroupRelationEntity> ugs = userGroupRelationService.findByGroupId(groupId);
+                candidateGroupIds.add(groupId);
+                Set<UserEntity> users = ugs.parallelStream()
+                        .filter(ug -> uids.contains(ug.getUserId()))
+                        .map(ug -> userService.findById(ug.getUserId()))
+                        .filter(Optional::isPresent)
+                        .map(Optional::get)
+                        .collect(Collectors.toSet());
+                users.forEach(user -> {
+                    if (!StringUtils.equals(user.getId(), assignee)) {
+                        taskUserIds.add(user.getId());
+                        cUsers.add(user.getName());
+                        userEntitys.add(user);
+                    }
+                });
+            }
+        }
+
+        Set<String> groupNames = candidateGroupIds.parallelStream()
+                .filter(gids::contains)
+                .map(gid -> groupService.findById(gid).getGroupName())
+                .collect(Collectors.toSet());
+        Map<String, VariableInstance> exeMap = execution.getVariableInstances();
+
+        VariableInstance title = exeMap.get("processTitle");
+        ProcessDefinitionImpl processDefinition = execution.getProcessDefinition();
+        String processName = processDefinition.getName();
+        if (title != null && StringUtils.isNotBlank(title.getTextValue())) {
+            processName += "-" + title.getTextValue();
+        }
+        result.put("processDefinitionKey", processDefinitionKey);
+        String gNames = String.join(",", groupNames);
+        String starterName = "";
+        String assigneeName = "";
+        String candidates = "";
+        String lastApprover = "";
+
+        StringBuilder strBuilder = new StringBuilder();
+        VariableInstance callBackInfo = exeMap.get("callBackInfo");
+        if (callBackInfo != null) {
+            strBuilder.append(callBackInfo.getTextValue());
+            strBuilder.append("\n");
+            execution.removeVariable("callBackInfo");
+        }
+
+        for (IdentityLinkEntity il : idls) {
+            if (il.getType().equals("starter")) {
+                Optional<UserEntity> startUser = userService.findById(il.getUserId());
+                strBuilder.append("流程申请人：");
+                starterName = startUser.map(UserEntity::getName).orElse("");
+                strBuilder.append(starterName);
+                strBuilder.append("\n");
+            }
+        }
+
+        strBuilder.append("流程名称：");
+        strBuilder.append(processName);
+        strBuilder.append("\n");
+        strBuilder.append("流程编号：");
+        strBuilder.append(task.getProcessInstanceId());
+        strBuilder.append("\n");
+        strBuilder.append("当前任务节点：");
+        strBuilder.append(task.getName());
+        strBuilder.append("\n");
+        strBuilder.append("当前任务审批组：");
+        strBuilder.append(gNames);
+        strBuilder.append("\n");
+        strBuilder.append("-----------------------------------------------------------------");
+        strBuilder.append("\n");
+        if (StringUtils.isNoneBlank(assignee)) {
+            strBuilder.append("当前任务受理人：");
+            Optional<UserEntity> user = userService.findById(assignee);
+            strBuilder.append("@");
+            assigneeName = user.map(UserEntity::getName).orElse("");
+            strBuilder.append(assigneeName);
+            strBuilder.append("\n");
+        }
+
+        if (cUsers.size() > 0) {
+            if (identitys.size() > 0) {
+                strBuilder.append("当前任务候选人：");
+            }
+            String userStr = StringUtils.join(cUsers, ",@");
+            candidates = "@" + userStr;
+            strBuilder.append("@");
+            strBuilder.append(userStr);
+            strBuilder.append("\n");
+        }
+        strBuilder.append("--------------------------表单信息--------------------------");
+        strBuilder.append("\n");
+
+        List<PvmTransition> transitions = execution.getActivity().getIncomingTransitions();
+        List<HistoricTaskInstance> list = historyService.createHistoricTaskInstanceQuery()
+                .processInstanceId(task.getProcessInstanceId())
+                .orderByTaskCreateTime().desc().list();
+        if (list.size() > 0) {
+            HistoricTaskInstance historicTaskInstance = list.get(0);
+            if (historicTaskInstance != null) {
+                String assigneeLast = historicTaskInstance.getAssignee();
+                if (StringUtils.isNotBlank(assigneeLast)) {
+                    Optional<UserEntity> startUser = userService.findById(assigneeLast);
+                    lastApprover = startUser.map(UserEntity::getName).orElse("");
+                    strBuilder.append("上一节点审批人：");
+                    strBuilder.append(lastApprover);
+                    strBuilder.append("\n");
+                }
+            }
+        }
+
+        int formStartIndex = strBuilder.length();
+        List<PvmActivity> allSources = NotifyNodeUtil.findSourceNodes(
+                transitions, exeMap, task.getProcessInstanceId());
+        List<PvmActivity> sources = allSources.stream()
+                .filter(source -> "userTask".equals(source.getProperty("type")))
+                .collect(Collectors.toList());
+        if (sources.isEmpty()) {
+            sources = allSources.stream()
+                    .filter(source -> "startEvent".equals(source.getProperty("type")))
+                    .collect(Collectors.toList());
+        }
+
+        for (PvmActivity source : sources) {
+            FormEntity form = formService.findByModelKeyAndNodeId(
+                    processDefinitionKey, source.getId());
+            if ("sequential".equals(execution.getActivity().getProperty("multiInstance"))) {
+                List<HistoricTaskInstance> historyTasks = historyService
+                        .createHistoricTaskInstanceQuery()
+                        .processInstanceId(task.getProcessInstanceId())
+                        .taskDefinitionKey(task.getTaskDefinitionKey())
+                        .orderByTaskCreateTime().desc().list();
+                if (historyTasks.size() > 0) {
+                    form = formService.findByModelKeyAndNodeId(
+                            processDefinitionKey, task.getTaskDefinitionKey());
+                }
+            }
+
+            JSONArray arr = NotifyStringUtil.parseFormConfiguration(
+                    form == null ? null : form.getConfiguration());
+            for (Object obj : arr) {
+                JSONObject json = (JSONObject) obj;
+                if ("upload".equals(((String) json.get("type")))) {
+                    String idField = (String) json.get("idField");
+                    VariableInstance uploadInstance = exeMap.get(idField);
+                    String uploadPath = !ObjectUtils.isEmpty(uploadInstance)
+                            && !"null".equals(uploadInstance.getTextValue())
+                            && StringUtils.isNotBlank(uploadInstance.getTextValue())
+                            ? uploadInstance.getTextValue() : "";
+                    result.put("uploadPath", uploadPath);
+                    continue;
+                } else if ("environment".equals(((String) json.get("idField")))
+                        || "releaseType".equals(((String) json.get("idField")))
+                        || "projectCycle".equals(((String) json.get("idField")))
+                        || "category".equals(((String) json.get("idField")))) {
+                    NotifyStringUtil.appendStrongStr(strBuilder,
+                            exeMap.get((String) json.get("idField")),
+                            (String) json.get("name") + "：");
+                } else if ("array".equals(((String) json.get("type")))) {
+                    String idField = (String) json.get("idField");
+                    strBuilder.append((String) json.get("name"));
+                    strBuilder.append(":");
+                    strBuilder.append("|");
+                    strBuilder.append("\n");
+                    @SuppressWarnings("unchecked")
+                    List<Object> fieldArray = (List<Object>) json.get("children");
+                    VariableInstance comboInstance = exeMap.get(idField);
+                    if (comboInstance != null && !"null".equals(comboInstance.getTextValue())
+                            && StringUtils.isNotBlank(comboInstance.getTextValue())) {
+                        JSONArray comboxArr = JSON.parseArray(comboInstance.getTextValue());
+                        for (Object cObj : comboxArr) {
+                            @SuppressWarnings("unchecked")
+                            List<Map<String, Object>> listMap = (List<Map<String, Object>>) cObj;
+                            listMap.stream().forEach(map -> {
+                                for (Object fieldObject : fieldArray) {
+                                    @SuppressWarnings("unchecked")
+                                    Map<String, Object> objMap = (Map<String, Object>) fieldObject;
+                                    NotifyStringUtil.appendStr(strBuilder, map,
+                                            (String) objMap.get("idField"),
+                                            (String) objMap.get("name") + "：");
+                                }
+                            });
+                            strBuilder.append("*************\n");
+                        }
+                    }
+                    strBuilder.append("|");
+                    strBuilder.append("\n");
+                } else {
+                    VariableInstance instance = exeMap.get((String) json.get("idField") + "label");
+                    if (instance != null) {
+                        NotifyStringUtil.appendStr(strBuilder, instance,
+                                (String) json.get("name") + "：");
+                    } else {
+                        NotifyStringUtil.appendStr(strBuilder,
+                                exeMap.get((String) json.get("idField")),
+                                (String) json.get("name") + "：");
+                    }
+                }
+            }
+        }
+
+        if (strBuilder.length() == formStartIndex) {
+            NotifyStringUtil.appendVueFormFallback(
+                    strBuilder, task.getProcessInstanceId(),
+                    execution.getProcessBusinessKey(), exeMap);
+        }
+
+        String formInfo = formStartIndex < strBuilder.length()
+                ? strBuilder.substring(formStartIndex) : "";
+        strBuilder.append("-----------------------------------------------------------------");
+        strBuilder.append("\n");
+
+        String content = strBuilder.toString();
+        result.put("userIds", taskUserIds);
+        result.put("content", content);
+        result.put("userEntitys", userEntitys);
+
+        Map<String, Object> templateParams = new HashMap<String, Object>();
+        for (Map.Entry<String, VariableInstance> entry : exeMap.entrySet()) {
+            if (entry.getValue() != null
+                    && StringUtils.isNotBlank(entry.getValue().getTextValue())
+                    && !"null".equals(entry.getValue().getTextValue())) {
+                templateParams.put(entry.getKey(), entry.getValue().getTextValue());
+            }
+        }
+        templateParams.put("processInstanceId", task.getProcessInstanceId());
+        templateParams.put("processName", processName);
+        templateParams.put("flowName", processName);
+        templateParams.put("taskName", task.getName());
+        templateParams.put("groupNames", gNames);
+        templateParams.put("starterName", starterName);
+        templateParams.put("applyUser", starterName);
+        templateParams.put("assigneeName", assigneeName);
+        templateParams.put("candidates", candidates);
+        templateParams.put("lastApprover", lastApprover);
+        templateParams.put("formInfo", formInfo);
+        templateParams.put("content", content);
+        if (title != null && StringUtils.isNotBlank(title.getTextValue())) {
+            templateParams.put("processTitle", title.getTextValue());
+        }
+        result.put("templateParams", templateParams);
+        return result;
+    }
+}

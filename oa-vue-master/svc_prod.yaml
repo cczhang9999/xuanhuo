@@ -1,0 +1,18 @@
+kind: Service
+apiVersion: v1
+metadata:
+  namespace: oa
+  name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  labels:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+    ref: __CI_ENVIRONMENT_NAME__
+spec:
+  ports:
+    - protocol: TCP
+      port: 5500
+      targetPort: 80
+      name: http
+  selector:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  type: ClusterIP
+  sessionAffinity: ClientIP

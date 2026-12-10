@@ -1,0 +1,89 @@
+.clearfix {
+  &:after {
+    visibility: hidden;
+    display: block;
+    font-size: 0;
+    content: " ";
+    clear: both;
+    height: 0;
+  }
+}
+
+.card-search-flex {
+  display: flex;
+}
+
+.card-search-left {
+  width: auto;
+  flex-grow: 1;
+  overflow: hidden;
+}
+
+.card-search-type {
+  display: flex;
+  border-bottom: 1px solid #f6f6f6;
+}
+
+.card-search-left {
+  border-top: 1px solid #f6f6f6;
+}
+
+.card-search-type-link {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.card-search-first {
+  width: 65px;
+  min-width: 65px;
+	max-width: 65px;
+  padding: 10px;
+}
+
+.card-search-first-all {
+  cursor: pointer;
+  color: #00adb5;
+}
+
+.card-search-type-name {
+  width: 65px;
+  min-width: 65px;
+	max-width: 65px;
+  padding: 10px;
+}
+
+.card-search-type-link {
+  width: auto;
+  flex-grow: 1;
+}
+
+.card-search-type-text {
+  cursor: pointer;
+  padding: 10px;
+}
+
+.card-search-type-text:hover {
+  color: #ffffff;
+  background-color: #00adb5;
+}
+
+.card-search-type-active {
+  color: #ffffff;
+  background-color: #00adb5;
+}
+
+.card-search-right {
+  width: 66px;
+	min-width: 66px;
+	max-width: 66px;
+  padding: 10px;
+}
+
+.card-search-unfold {
+  color: #00adb5;
+  cursor: pointer;
+}
+
+.project-Cycle + .project-Cycle{
+  margin-top: 5px;
+}

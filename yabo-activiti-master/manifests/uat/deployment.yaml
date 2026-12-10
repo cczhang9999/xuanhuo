@@ -1,0 +1,130 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/component: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/version: "__VERSION__"
+    k8s.kuboard.cn/layer: __LAYER_NAME__
+  name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+  namespace: __NAMESPACE__
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kubernetes.io/change-cause: kubectl apply --filename=./deployment.yaml --record=true
+  labels:
+    app: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/component: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/version: "__VERSION__"
+    k8s.kuboard.cn/layer: __LAYER_NAME__
+  name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+  namespace: __NAMESPACE__
+
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+      app.kubernetes.io/name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+  template:
+    metadata:
+      annotations:
+        sidecar.istio.io/inject: "true"
+        sidecar.istio.io/proxyImage: harbor.zfit888.com/istio/proxyv2:1.23.6
+        traffic.sidecar.istio.io/excludeOutboundPorts: "3306,6379,30379,9092,9200"
+      labels:
+        sidecar.istio.io/inject: "true"
+        app: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+        app.kubernetes.io/component: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+        app.kubernetes.io/name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+        app.kubernetes.io/version: "__VERSION__"
+    spec:
+      serviceAccountName: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+      imagePullSecrets:
+        - name: harbor-push
+      containers:
+        - name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+          image: harbor.zfit888.com/__HARBOR_PROJECT__/__CI_SERVICE_NAME__:__VERSION__
+          imagePullPolicy: IfNotPresent
+          command:
+            - java
+            - '-jar'
+            - '-Xms4g'
+            - '-Xmx4g'
+            - '-Xmn1512m'
+            - '-Xss512k'
+            - '-XX:MaxMetaspaceSize=256M'
+            - '-XX:MetaspaceSize=256M'
+            - /app.jar
+            - '--spring.profiles.active=prod'
+            - '--spring.config.location=/app/config/application.yml'
+            - '--spring.config.additional-location=optional:file:/vault/secrets/db.properties'
+          env:
+            - name: ACTIVITI_SERVER_NAME
+              value: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__.oa
+          ports:
+            - containerPort: 8080
+              protocol: TCP
+          volumeMounts:
+            - name: config-volume
+              mountPath: /app/config/application.yml
+              subPath: application.yml
+            - mountPath: /etc/localtime
+              name: timezone
+            - mountPath: /home/upload/prod/
+              name: oa-upload
+          workingDir: /
+      hostAliases:
+        - hostnames:
+            - dcproopsgitlab.itcom888.com
+          ip: 35.220.248.6
+      restartPolicy: Always
+      volumes:
+        - name: config-volume
+          configMap:
+            name: oa-server-uat
+            items:
+              - key: application.yml
+                path: application.yml
+                mode: 0755
+        - hostPath:
+            path: /usr/share/zoneinfo/Asia/Shanghai
+            type: ''
+          name: timezone
+        - name: oa-upload
+          persistentVolumeClaim:
+            claimName: oa-data-update-file-__CI_ENVIRONMENT_NAME__
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    kubernetes.io/change-cause: kubectl apply --filename=./deployment.yaml --record=true
+  labels:
+    app.kubernetes.io/component: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/version: "__VERSION__"
+    k8s.kuboard.cn/layer: __LAYER_NAME__
+  name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+  namespace: __NAMESPACE__
+spec:
+  ports:
+    - name: http-80
+      port: 80
+      protocol: TCP
+      targetPort: 8080
+  selector:
+    app.kubernetes.io/component: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+    app.kubernetes.io/name: __CI_SERVICE_NAME__-__CI_ENVIRONMENT_NAME__
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+  type: ClusterIP

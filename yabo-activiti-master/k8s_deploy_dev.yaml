@@ -1,0 +1,114 @@
+---
+# configmap for activiti-server-dev
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  namespace: activiti
+  name: configmap-activiti-server-dev
+data:
+  application.yml: |
+    spring:
+      profiles:
+        active: dev
+
+---
+kind: Service
+apiVersion: v1
+metadata:
+  namespace: activiti
+  name: service-activiti-server-dev
+  labels:
+    app: service-activiti-server-dev
+    ref: __CI_ENVIRONMENT_NAME__
+spec:
+  ports:
+    - protocol: TCP
+      port: 3000
+      targetPort: 8080
+  selector:
+    app: pod-activiti-server-dev
+  type: ClusterIP
+  sessionAffinity: ClientIP
+  
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  namespace: activiti
+  name: deployment-activiti-server-dev
+  labels:
+    app: deployment-activiti-server-dev
+    ref: __CI_ENVIRONMENT_NAME__
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pod-activiti-server-dev
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: pod-activiti-server-dev
+        ref: __CI_ENVIRONMENT_NAME__
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - pod-activiti-server-dev
+              topologyKey: kubernetes.io/hostname
+      volumes:
+        - name: volume-configmap-activiti-server-dev
+          configMap:
+            name: configmap-activiti-server-dev
+            items:
+              - key: application.yml
+                path: application.yml
+        - name: oa-log
+          hostPath:
+            path: /var/oa/log
+      containers:
+        - image: __CI_IMAGE_NAME__
+          imagePullPolicy: IfNotPresent
+          name: container-activiti-server-dev
+          ports:
+            - protocol: TCP
+              containerPort: 8080
+          #command: ["java","-jar","/app.jar","--spring.config.location=application.yml"] 
+          command: ["java","-jar","/app.jar"] 
+          workingDir: /
+          volumeMounts:
+            - name: volume-configmap-activiti-server-dev
+              mountPath: /application.yml
+              subPath: application.yml
+            - name: oa-log
+              mountPath: /var/oa/log
+          env:
+            - name: ACTIVITI_SERVER_NAME
+              value: "service-activiti-server-dev.activiti"
+          
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 120
+            periodSeconds: 10
+          securityContext:
+            privileged: false
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always

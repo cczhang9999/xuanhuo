@@ -1,0 +1,88 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kubernetes.io/change-cause: kubectl apply --filename=./deployment.yaml --record=true
+  labels:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+    k8s.kuboard.cn/layer: web
+    ref: __CI_ENVIRONMENT_NAME__
+  name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  namespace: oa
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+        ref: __CI_ENVIRONMENT_NAME__
+    spec:
+      containers:
+        - env:
+            - name: ACTIVITI_VUE_SERVER_NAME
+              value: oa-vue-server-__CI_ENVIRONMENT_NAME__.oa
+          image: harbor.zfit888.com/ywdev/uat/oa-vue:__VERSION__
+          imagePullPolicy: IfNotPresent
+          name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+          ports:
+            - containerPort: 80
+              protocol: TCP
+          volumeMounts:
+            - mountPath: /etc/nginx/conf.d/
+              name: nginx-confd-config-volume
+            - mountPath: /etc/nginx/nginx.conf
+              name: nginx-config-volume
+              subPath: nginx.conf
+          workingDir: /
+      imagePullSecrets:
+        - name: harbor-push
+      restartPolicy: Always
+      volumes:
+        - configMap:
+            defaultMode: 420
+            items:
+              - key: oa-vue
+                mode: 493
+                path: default.conf
+            name: oa-vue-front-nginx-cfg
+          name: nginx-confd-config-volume
+        - configMap:
+            defaultMode: 420
+            items:
+              - key: default-nginx
+                mode: 493
+                path: nginx.conf
+            name: oa-vue-front-nginx-cfg
+          name: nginx-config-volume
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    kubernetes.io/change-cause: kubectl apply --filename=./deployment.yaml --record=true
+  labels:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+    k8s.kuboard.cn/layer: web
+  name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  namespace: oa
+
+spec:
+  ports:
+    - name: http
+      port: 5500
+      protocol: TCP
+      targetPort: 80
+  selector:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+  type: ClusterIP
+

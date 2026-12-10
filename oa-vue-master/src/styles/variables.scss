@@ -1,0 +1,44 @@
+// base color
+$blue: #424874;
+$light-blue: #3a71a8;
+$red: #f5365c;
+$pink: #e65d6e;
+$green: #2dce89;
+$tiffany: #4ab7bd;
+$yellow: #fb6340;
+$panGreen: #30b08f;
+$black: #393e46;
+$gray: #eeeeee;
+$white: #ffffff;
+// sidebar
+$menuText: #bfcbd9;
+$menuActiveText: #409eff;
+$subMenuActiveText: #f4f4f5; // https://github.com/ElemeFE/element/issues/12951
+
+$menuBg: #304156;
+$menuHover: #263445;
+
+$subMenuBg: #1f2d3d;
+$subMenuHover: #001528;
+
+$sideBarWidth: 210px;
+
+// the :export directive is the magic sauce for webpack
+// https://www.bluematador.com/blog/how-to-share-variables-between-js-and-sass
+:export {
+  red: $red;
+  blue: $blue;
+  green: $green;
+  black: $black;
+  gray: $gray;
+  white: $white;
+  yellow: $yellow;
+  menuText: $menuText;
+  menuActiveText: $menuActiveText;
+  subMenuActiveText: $subMenuActiveText;
+  menuBg: $menuBg;
+  menuHover: $menuHover;
+  subMenuBg: $subMenuBg;
+  subMenuHover: $subMenuHover;
+  sideBarWidth: $sideBarWidth;
+}

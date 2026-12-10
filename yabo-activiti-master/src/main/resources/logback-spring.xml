@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration scan="true" scanPeriod="1 seconds" debug="false">
+    <springProperty scope="context" name="log_home" source="logging.path"/>
+    <property name="log_name" value="oa"/>
+
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${log_home}/${log_name}-%d{yyyy-MM-dd}.log</fileNamePattern>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n</pattern>
+        </encoder>
+    </appender>
+	<springProfile name="prod">
+	    <root level="INFO">
+	        <appender-ref ref="STDOUT"/>
+	    </root>
+	</springProfile>
+	<springProfile name="test">
+	    <root level="INFO">
+	        <appender-ref ref="STDOUT"/>
+	    </root>
+	</springProfile>
+	<springProfile name="dev">
+	    <root level="INFO">
+	        <appender-ref ref="STDOUT"/>
+	    </root>
+	</springProfile>
+	<!--
+    <root level="TRACE，DEBUG">
+
+    </root>
+
+    <logger name="all" level="INFO">
+        <appender-ref ref="stdout"/>
+        <appender-ref ref="file"/>
+    </logger>
+ 	-->
+</configuration>

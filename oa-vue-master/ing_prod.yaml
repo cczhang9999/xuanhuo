@@ -1,0 +1,34 @@
+apiVersion: extensions/v1beta1
+kind: Ingress
+metadata:
+  annotations:
+    ingress.kubernetes.io/secure-backends: "true"
+    kubernetes.io/ingress.class: traefik
+    traefik.ingress.kubernetes.io/rule-type: PathPrefixStrip
+    traefik.ingress.kubernetes.io/secure-backends: "true"
+  labels:
+    app: oa-ingress-__CI_ENVIRONMENT_NAME__
+  name: oa-ingress-__CI_ENVIRONMENT_NAME__
+spec:
+  rules:
+    - host: flow.itcom888.com
+      http:
+        paths:
+          - backend:
+              serviceName: oa-vue-server-__CI_ENVIRONMENT_NAME__
+              servicePort: http
+            path: /
+          - backend:
+              serviceName: oa-server-__CI_ENVIRONMENT_NAME__
+              servicePort: http
+            path: /api
+          - backend:
+              serviceName: oa-ang-server-__CI_ENVIRONMENT_NAME__
+              servicePort: http
+            path: /ang
+  tls:
+    - hosts:
+        - flow.itcom888.com
+      secretName: xops.ingress.tls
+status:
+  loadBalancer: {}

@@ -1,0 +1,65 @@
+kind: Deployment
+apiVersion: extensions/v1beta1
+metadata:
+  namespace: oa
+  name: oa-server-__CI_ENVIRONMENT_NAME__
+  labels:
+    app: oa-server-__CI_ENVIRONMENT_NAME__
+    ref: __CI_ENVIRONMENT_NAME__
+spec:
+  selector:
+    matchLabels:
+      app: oa-server-__CI_ENVIRONMENT_NAME__
+  replicas: 3
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: oa-server-__CI_ENVIRONMENT_NAME__
+        ref: __CI_ENVIRONMENT_NAME__
+    spec:
+      volumes:
+        - name: timezone
+          hostPath:
+            path: /usr/share/zoneinfo/Asia/Shanghai
+        - name: oa-upload
+          persistentVolumeClaim:
+            claimName: oa-data-update-file-release
+      restartPolicy: Always
+      hostAliases:
+      - hostnames:
+        - dcproopsgitlab.itcom888.com
+        ip: 35.220.248.6
+      containers:
+        - image: harbor.itcom888.com/oa/yabo-activiti:__VERSION__
+          imagePullPolicy: IfNotPresent
+          name: oa-server-__CI_ENVIRONMENT_NAME__
+          ports:
+            - protocol: TCP
+              containerPort: 8080
+          command:
+            [
+              "java",
+              "-jar",
+              "-Xms4g",
+              "-Xmx4g",
+              "-Xmn1512m",
+              "-Xss512k",
+              "-XX:MaxMetaspaceSize=256M",
+              "-XX:MetaspaceSize=256M",
+              "/app.jar",
+              "--spring.profiles.active=prod",
+            ]
+          workingDir: /
+          volumeMounts:
+            - name: timezone
+              mountPath: /etc/localtime
+            - name: oa-upload
+              mountPath: /home/upload/prod/
+          env:
+            - name: ACTIVITI_SERVER_NAME
+              value: "oa-server-__CI_ENVIRONMENT_NAME__.oa"

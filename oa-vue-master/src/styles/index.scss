@@ -1,0 +1,453 @@
+@import "./btn.scss";
+@import "./icon.scss";
+@import "./mixin.scss";
+@import "./transition.scss";
+@import "./element-ui.scss";
+@import "./variables.scss";
+
+* {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  box-sizing: border-box;
+}
+
+body {
+  height: 100%;
+  font-size: 14px;
+  color: #606266;
+  background: rgba(88, 115, 254, 0.04);
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-family: PingFang SC, Hiragino Sans GB, Microsoft YaHei, Arial, sans-serif;
+}
+
+label {
+  font-weight: 700;
+}
+
+#app,
+.app-wrapper,
+body,
+html {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+*,
+*:before,
+*:after {
+  box-sizing: inherit;
+}
+
+.no-padding {
+  padding: 0px !important;
+}
+
+.padding-content {
+  padding: 4px 0;
+}
+
+a:focus,
+a:active {
+  outline: none;
+}
+
+a,
+a:focus,
+a:hover {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+
+ul li {
+  list-style-type: none;
+}
+
+div:focus {
+  outline: none;
+}
+
+.flex {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fr {
+  float: right;
+}
+
+.fl {
+  float: left;
+}
+
+.pr-5 {
+  padding-right: 5px;
+}
+
+.pl-5 {
+  padding-left: 5px;
+}
+
+.mr-b-20 {
+  margin-bottom: 20px;
+}
+
+.block {
+  display: block;
+}
+
+.pointer {
+  cursor: pointer;
+}
+
+.inlineBlock {
+  display: block;
+}
+
+.clearfix {
+  &:after {
+    visibility: hidden;
+    display: block;
+    font-size: 0;
+    content: " ";
+    clear: both;
+    height: 0;
+  }
+}
+
+aside {
+  background: #eef1f6;
+  padding: 8px 24px;
+  margin-bottom: 20px;
+  border-radius: 2px;
+  display: block;
+  line-height: 32px;
+  font-size: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+    Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+  color: #2c3e50;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  a {
+    color: #337ab7;
+    cursor: pointer;
+
+    &:hover {
+      color: rgb(32, 160, 255);
+    }
+  }
+}
+
+.viewer-backdrop {
+  background-color: #ffffff;
+}
+
+.viewer-navbar {
+  background-color: #ffffff;
+}
+
+.footer {
+  width: 100%;
+  text-align: center;
+  border-radius: 2px;
+  margin-top: 10px;
+  background-color: #fff;
+  border: 1px solid #dfe6ec;
+}
+
+.el-dialog__footer {
+  padding: 15px;
+  background-color: $gray;
+  .el-button:first-child {
+    width: 45%;
+  }
+  .el-button:last-child {
+    width: 45%;
+  }
+}
+
+.pagination {
+  padding: 10px 0;
+}
+
+.filter-container {
+  padding-bottom: 10px;
+}
+
+.card-search {
+  padding: 10px;
+  border-radius: 2px;
+  margin-bottom: 10px;
+  background-color: #fff;
+  border: 1px solid #dfe6ec;
+}
+
+.search-style {
+  max-width: 300px;
+  margin-right: 20px;
+  margin-bottom: 10px;
+}
+
+.search-style2 {
+  max-width: 215px;
+  margin-bottom: 10px;
+}
+
+.search-style2 + .search-style2 {
+  margin-left: 20px;
+}
+
+.search-select {
+  max-width: 215px;
+  margin-right: 20px;
+  margin-bottom: 10px;
+}
+
+.input-width {
+  width: 215px;
+}
+
+.drawer-footer {
+  display: inline-block;
+  padding: 10px;
+  background-color: $gray;
+  border-radius: 2px;
+}
+
+.align-center {
+  text-align: center;
+}
+
+.inline-block {
+  display: inline-block;
+}
+
+.refresh {
+  float: right;
+  .el-input {
+    width: 120px;
+    margin: 0 20px;
+  }
+}
+
+.filter-date {
+  margin-right: 20px;
+  margin-bottom: 10px;
+}
+
+.el-col-martop {
+  margin-top: 10px;
+}
+
+.el-col-item {
+  width: 100% !important;
+}
+
+
+
+
+.el-transfer {
+  font-size: 14px !important;
+}
+.el-transfer .el-transfer__buttons {
+  display: inline-block !important;
+  vertical-align: middle !important;
+  padding: 0 30px !important;
+}
+.el-transfer .el-transfer__button {
+  display: block !important;
+  margin: 0 auto !important;
+  padding: 10px !important;
+  border-radius: 50% !important;
+  color: #fff !important;
+  background-color: #00d1b2 !important;
+  font-size: 0 !important;
+}
+.el-transfer .el-transfer-panel__item + .el-transfer-panel__item,
+.el-transfer .el-transfer__button [class*="el-icon-"] + span {
+  margin-left: 0 !important;
+}
+.el-transfer .el-transfer__button.is-with-texts {
+  border-radius: 4px !important;
+}
+.el-transfer .el-transfer__button.is-disabled,
+.el-transfer .el-transfer__button.is-disabled:hover {
+  border: 1px solid #dcdfe6 !important;
+  background-color: #f5f7fa !important;
+  color: #c0c4cc !important;
+}
+.el-transfer .el-transfer__button:first-child {
+  margin-bottom: 10px !important;
+}
+.el-transfer .el-transfer__button:nth-child(2) {
+  margin: 0 !important;
+}
+.el-transfer .el-transfer__button i,
+.el-transfer .el-transfer__button span {
+  font-size: 14px !important;
+}
+.el-transfer .el-transfer-panel {
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fff;
+  display: inline-block;
+  vertical-align: middle;
+  width: 200px;
+  max-height: 100%;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  position: relative;
+}
+.el-transfer .el-transfer-panel__body {
+  height: 246px;
+}
+.el-transfer .el-transfer-panel__body.is-with-footer {
+  padding-bottom: 40px;
+}
+.el-transfer .el-transfer-panel__list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  height: 246px;
+  overflow: auto;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+}
+.el-transfer .el-transfer-panel__list.is-filterable {
+  height: 194px;
+  padding-top: 0;
+}
+.el-transfer .el-transfer-panel__item {
+  height: 30px;
+  line-height: 30px;
+  padding-left: 15px;
+  display: block;
+}
+.el-transfer .el-transfer-panel__item.el-checkbox {
+  color: #606266;
+}
+.el-transfer .el-transfer-panel__item:hover {
+  color: #00d1b2;
+}
+.el-transfer .el-transfer-panel__item.el-checkbox .el-checkbox__label {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  padding-left: 24px;
+  line-height: 30px;
+}
+.el-transfer .el-transfer-panel__item .el-checkbox__input {
+  position: absolute;
+  top: 8px;
+}
+.el-transfer .el-transfer-panel__filter {
+  text-align: center;
+  margin: 15px;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  display: block;
+  width: auto;
+}
+.el-transfer .el-transfer-panel__filter .el-input__inner {
+  height: 32px;
+  width: 100%;
+  font-size: 12px;
+  display: inline-block;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  border-radius: 16px;
+  padding-right: 10px;
+  padding-left: 30px;
+}
+.el-transfer .el-transfer-panel__filter .el-input__icon {
+  margin-left: 5px;
+}
+.el-transfer .el-transfer-panel__filter .el-icon-circle-close {
+  cursor: pointer;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__header {
+  height: 40px;
+  line-height: 40px;
+  background: #f5f7fa;
+  margin: 0;
+  padding-left: 15px;
+  border-bottom: 1px solid #ebeef5;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  color: #000;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__header .el-checkbox {
+  display: block;
+  line-height: 40px;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__header .el-checkbox .el-checkbox__label {
+  font-size: 16px;
+  color: #303133;
+  font-weight: 400;
+}
+.el-transfer .el-transfer-panel
+  .el-transfer-panel__header
+  .el-checkbox
+  .el-checkbox__label
+  span {
+  position: absolute;
+  right: 15px;
+  color: #909399;
+  font-size: 12px;
+  font-weight: 400;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__footer {
+  height: 40px;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid #ebeef5;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  z-index: 1;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__footer::after {
+  display: inline-block;
+  content: "";
+  height: 100%;
+  vertical-align: middle;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__footer .el-checkbox {
+  padding-left: 20px;
+  color: #606266;
+}
+.el-transfer .el-transfer-panel .el-transfer-panel__empty {
+  margin: 0;
+  height: 30px;
+  line-height: 30px;
+  padding: 6px 15px 0;
+  color: #909399;
+  text-align: center;
+}
+.el-transfer .el-transfer-panel .el-checkbox__label {
+  padding-left: 8px;
+}
+.el-transfer .el-transfer-panel .el-checkbox__inner {
+  height: 14px;
+  width: 14px;
+  border-radius: 3px;
+}
+.el-transfer .el-transfer-panel .el-checkbox__inner::after {
+  height: 6px;
+  width: 3px;
+  left: 4px;
+}

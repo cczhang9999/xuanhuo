@@ -1,0 +1,39 @@
+kind: Deployment
+apiVersion: extensions/v1beta1
+metadata:
+  namespace: oa
+  name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  labels:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+    ref: __CI_ENVIRONMENT_NAME__
+spec:
+  selector:
+    matchLabels:
+      app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+        ref: __CI_ENVIRONMENT_NAME__
+    spec:
+      containers:
+        - image: harbor.itcom888.com/oa/oa-vue:__VERSION__
+          imagePullPolicy: IfNotPresent
+          name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+          ports:
+            - protocol: TCP
+              containerPort: 80
+          workingDir: /
+          env:
+            - name: ACTIVITI_VUE_SERVER_NAME
+              value: "oa-vue-server-__CI_ENVIRONMENT_NAME__.oa"
+          securityContext:
+            privileged: false
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always

@@ -1,0 +1,61 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+    k8s.kuboard.cn/layer: web
+    ref: __CI_ENVIRONMENT_NAME__
+  name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  namespace: oa
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  template:
+    metadata:
+      labels:
+        app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+        ref: __CI_ENVIRONMENT_NAME__
+    spec:
+      containers:
+        - env:
+            - name: ACTIVITI_VUE_SERVER_NAME
+              value: oa-vue-server-__CI_ENVIRONMENT_NAME__.oa
+          image: harbor.zfit888.com/xops/master/oa-vue:__VERSION__
+          imagePullPolicy: IfNotPresent
+          name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+          ports:
+            - containerPort: 80
+              protocol: TCP
+          securityContext:
+            privileged: false
+          workingDir: /
+      restartPolicy: Always
+      imagePullSecrets:
+        - name: harbor-push
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+    k8s.kuboard.cn/layer: web
+  name: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  namespace: oa
+spec:
+  ports:
+    - name: http
+      port: 5500
+      protocol: TCP
+      targetPort: 80
+  selector:
+    app: oa-vue-server-__CI_ENVIRONMENT_NAME__
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+  type: ClusterIP
+

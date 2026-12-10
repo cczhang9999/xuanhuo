@@ -1,0 +1,1 @@
+java -jar .\target\yabo-activiti-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev  --server.port=9090
