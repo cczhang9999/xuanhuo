@@ -1,10 +1,13 @@
 <template>
   <div id="app">
+    <div v-if="localDemoAuthEnabled" class="local-demo-badge">本地演示模式</div>
     <router-view v-if="isRouterAlive"></router-view>
   </div>
 </template>
 
 <script>
+import { localDemoAuthEnabled } from "@/utils/localDemoAuth";
+
 // import DevicePixelRatio from './utils/devicePixelRatio';
 export default {
   name: "App",
@@ -15,7 +18,8 @@ export default {
   },
   data() {
     return {
-      isRouterAlive: true
+      isRouterAlive: true,
+      localDemoAuthEnabled,
     };
   },
   created() {
@@ -36,4 +40,19 @@ export default {
   }
 };
 </script>
+
+<style>
+.local-demo-badge {
+  position: fixed;
+  top: 10px;
+  right: 16px;
+  z-index: 3000;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: #fff3cd;
+  color: #856404;
+  font-size: 12px;
+  pointer-events: none;
+}
+</style>
 

@@ -6,6 +6,7 @@ import router from "./router";
 import store from "./store/index";
 import axios from "axios";
 import "js/baseUrl";
+import { localDemoAuthEnabled } from "@/utils/localDemoAuth";
 import ElementUI from "element-ui";
 import VueI18n from "vue-i18n";
 import { messages } from "common/i18n";
@@ -221,6 +222,9 @@ axios.interceptors.response.use(
       ...response.headers,
     };
     if (response.data.code == 999 || response.data.code == 666) {
+      if (localDemoAuthEnabled) {
+        return response;
+      }
       /** token过期跳转登录页 */
       // removeToken();
       // sessionStorage.removeItem("user");

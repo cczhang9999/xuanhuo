@@ -87,6 +87,11 @@
             </div>
 
           </div>
+          <el-empty
+            v-else-if="localDemoAuthEnabled"
+            description="本地演示模式暂无统计数据"
+            :image-size="60"
+          ></el-empty>
         </div>
       </el-card>
     </div>
@@ -94,12 +99,18 @@
       <el-row :gutter="10">
         <el-col :span="12">
           <el-card>
-            <ve-line :data="chartData" :settings="chartSettings"></ve-line>
+            <ve-line
+              v-if="!localDemoAuthEnabled"
+              :data="chartData"
+              :settings="chartSettings"
+            ></ve-line>
+            <el-empty v-else description="本地演示模式暂无统计数据"></el-empty>
           </el-card>
         </el-col>
         <el-col :span="12">
           <el-card style="height: 442px;">
-            <table-offline/>
+            <table-offline v-if="!localDemoAuthEnabled" />
+            <el-empty v-else description="本地演示模式暂无统计数据"></el-empty>
           </el-card>
         </el-col>
       </el-row>
@@ -109,12 +120,14 @@
       <el-row :gutter="10">
         <el-col :span="12">
           <el-card>
-            <ve-histogram :data="serverData"></ve-histogram>
+            <ve-histogram v-if="!localDemoAuthEnabled" :data="serverData"></ve-histogram>
+            <el-empty v-else description="本地演示模式暂无统计数据"></el-empty>
           </el-card>
         </el-col>
         <el-col :span="12">
           <el-card>
-            <ve-histogram :data="domainData"></ve-histogram>
+            <ve-histogram v-if="!localDemoAuthEnabled" :data="domainData"></ve-histogram>
+            <el-empty v-else description="本地演示模式暂无统计数据"></el-empty>
           </el-card>
         </el-col>
       </el-row>
@@ -129,6 +142,7 @@ import FlipClock from "../../clock/FlipClock.vue";
 import tableOffline from "./table.vue"
 import echartsContainer from "../../echarts/echartsContainer";
 import {onlineBar, offlineBar, applyBar, categoryBar} from "echart";
+import { localDemoAuthEnabled } from "@/utils/localDemoAuth";
 // import CusSvg from '@/components/Svg/index'; // add 2021-12-03
 export default {
   name: "dashboard",
@@ -153,6 +167,7 @@ export default {
       activeIndex: '1',
       dateTag: 1,
       quarterlyPercent: 0,
+      localDemoAuthEnabled,
       chartData: {
         columns: ["日期", "应用类", "DBA类", "域名类", "安全类", "办公类", "主机类"],
         rows: [],
@@ -176,13 +191,19 @@ export default {
   computed: {},
   created() {
     // this.getUserData();
-    this.getSortData();
-    this.getServertData();
-    this.getDomaintData();
+    if (!localDemoAuthEnabled) {
+      this.getSortData();
+      this.getServertData();
+      this.getDomaintData();
+    }
   },
   mounted() {
     this.dateTag = this.getQuarterByMonth()
-    this.getQuarterlyStatistics();
+    if (localDemoAuthEnabled) {
+      this.getChartsData();
+    } else {
+      this.getQuarterlyStatistics();
+    }
     // this.getChartsData();
 
   },

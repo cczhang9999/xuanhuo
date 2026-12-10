@@ -1,11 +1,12 @@
 import Vue from "vue";
 import router from "./router";
 import cVer from "./ver";
-import { getToken, removeToken } from "./assets/js/auth"; // get token from cookie
+import { getToken, removeToken, setToken } from "./assets/js/auth"; // get token from cookie
 // import axios from "./assets/js/ajax";
 
 import config from "./assets/js/baseUrl";
-import loginTools from "@/utils/newLogin.js"; // 2022-06-30
+import loginTools, { createLocalDemoLoginData } from "@/utils/newLogin.js"; // 2022-06-30
+import { localDemoAuthEnabled } from "@/utils/localDemoAuth";
 
 const whiteList = ["/login"]; // no redirect whitelist
 
@@ -23,6 +24,20 @@ let count = 0;
 let lastTime = 0;
 
 router.beforeEach(async (to, from, next) => {
+  if (localDemoAuthEnabled) {
+    setToken("local-demo-token");
+    const demoUser = createLocalDemoLoginData();
+    sessionStorage.setItem("ms_username", demoUser.user.name);
+    sessionStorage.setItem("user", JSON.stringify(demoUser));
+    sessionStorage.setItem("hasGetRules", "true");
+    if (to.path === "/login") {
+      next({ path: "/home/GetHomeInfo" });
+    } else {
+      next();
+    }
+    return;
+  }
+
   setTimeout(()=>{
     // 脱离当前线程调用 2022-12-28
     cVer.tryVer();

@@ -14,3 +14,5 @@ The backend integrates with external services. Credentials are not stored in sou
 - `NPM_AUTH` (base64 `username:password` or the registry token) when installing frontend packages from the configured private npm registry.
 
 For local development, start the backend with the `test,local` profiles and the frontend with `npm run serve`. The frontend development server proxies API requests to `http://localhost:8080`.
+
+The frontend can use a local demo identity when the SSO service is unavailable. Set `VUE_APP_LOCAL_DEMO_AUTH=true` in `oa-vue-master/.env.local`, then restart `npm run serve`. This bypass is limited to Vue's development build and is disabled in test and production builds. The demo identity displays the application shell and menus only; protected backend data and actions still require a real SSO token.

@@ -63,6 +63,7 @@
 
 <script>
 import bus from "common/bus";
+import { localDemoAuthEnabled } from "@/utils/localDemoAuth";
 
 import loginTools from "@/utils/newLogin.js"; // 2022-06-30
 
@@ -94,7 +95,11 @@ export default {
     bus.$on("collapse", (msg) => {
       this.collapse = msg;
     });
-    this.updatedUser();
+    if (localDemoAuthEnabled) {
+      this.getMenu();
+    } else {
+      this.updatedUser();
+    }
   },
   methods: {
     handleIndex(url) {

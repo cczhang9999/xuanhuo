@@ -641,4 +641,16 @@ let loginTools = {
 	}, // getLoginData
 }
 
+export function createLocalDemoLoginData() {
+	return {
+		user: {
+			id: "local-demo",
+			name: "本地演示用户",
+		},
+		organizes: [],
+		buttons: [],
+		menus: JSON.parse(JSON.stringify(baseMenus)),
+	};
+}
+
 export default loginTools;
